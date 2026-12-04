@@ -1,6 +1,6 @@
 # Pi Voice Mode
 
-Hold **Space** to dictate into [Pi](https://pi.dev). [Cactus Whistle](https://huggingface.co/Cactus-Compute/whistle) runs locally through [Needle](https://github.com/cactus-compute/cactus). Words appear in the prompt as you speak; releasing Space inserts the final text as one undoable edit. It never auto-submits.
+Hold **Space** to dictate into [Pi](https://pi.dev). [Cactus Whistle](https://huggingface.co/Cactus-Compute/whistle) runs locally through [Needle](https://huggingface.co/Cactus-Compute/needle3). Words appear in the prompt as you speak; releasing Space inserts the final text as one undoable edit. It never auto-submits.
 
 ## Requirements
 
@@ -35,3 +35,15 @@ Tentative words are dimmed. Preview updates arrive roughly once a second and don
 ## Privacy
 
 Only `/voice setup` needs a network connection. Audio stays in memory on your Mac; no audio files are written or sent anywhere. The final text is a normal Pi draft: if you submit it, Pi handles it like any other prompt. The model and WASM aren't bundled in the package.
+
+## Upstream documentation
+
+This extension uses Cactus Compute's Whistle model and Needle runtime. See the original documentation for model and runtime details:
+
+- [Whistle model card and documentation](https://huggingface.co/Cactus-Compute/whistle)
+- [Needle runtime documentation](https://huggingface.co/Cactus-Compute/needle3)
+- [Cactus source and documentation](https://github.com/cactus-compute/cactus)
+
+## License
+
+This extension is licensed under the [MIT License](LICENSE). Downloaded Whistle and Needle assets remain subject to their respective upstream licenses; see the documentation linked above.

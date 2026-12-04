@@ -1,6 +1,7 @@
 {
   "name": "pi-voice-mode",
   "version": "0.1.0",
+  "license": "MIT",
   "description": "Local hold-to-talk dictation for Pi using Cactus Whistle",
   "type": "module",
   "keywords": ["pi-package", "dictation", "speech-to-text", "whistle"],
