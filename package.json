@@ -1,0 +1,16 @@
+{
+  "name": "pi-voice-mode",
+  "version": "0.1.0",
+  "description": "Local hold-to-talk dictation for Pi using Cactus Whistle",
+  "type": "module",
+  "keywords": ["pi-package", "dictation", "speech-to-text", "whistle"],
+  "engines": { "node": ">=22.19.0" },
+  "files": ["extensions"],
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*",
+    "@earendil-works/pi-tui": "*"
+  },
+  "pi": {
+    "extensions": ["./extensions/voice/index.ts"]
+  }
+}

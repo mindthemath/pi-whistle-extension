@@ -1,0 +1,37 @@
+# Pi Voice Mode
+
+Hold **Space** to dictate into [Pi](https://pi.dev). [Cactus Whistle](https://huggingface.co/Cactus-Compute/whistle) runs locally through [Needle](https://github.com/cactus-compute/cactus). Words appear in the prompt as you speak; releasing Space inserts the final text as one undoable edit. It never auto-submits.
+
+## Requirements
+
+- macOS, Node.js 22.19+, and Pi 1.3.0 (the version tested).
+- FFmpeg on `PATH` with AVFoundation input (`brew install ffmpeg` if needed).
+- A terminal that forwards Kitty keyboard press and release events for printable keys. Tested with Ghostty through Herdr.
+
+## Try or install
+
+From this checkout, try it without changing Pi's settings:
+
+```sh
+pi -e ./extensions/voice/index.ts
+```
+
+Or install the local checkout from any directory using its absolute path:
+
+```sh
+pi install /absolute/path/to/pi-voice-mode
+```
+
+If you already have a project-local copy of this extension, load only one copy to avoid duplicate `/voice` registrations.
+
+## Use
+
+1. Run `/voice setup` once. It downloads and SHA-256 verifies about 18 MB of pinned public Needle/Whistle assets. It does not open the mic.
+2. Run `/voice` to enable voice mode. Hold Space, wait for **Recording…**, and speak. If macOS prompts for microphone permission, approve it and try holding again.
+3. Release Space to commit the transcript. Tap Space normally when typing. Press Escape to cancel. Run `/voice` again to turn it off.
+
+Tentative words are dimmed. Preview updates arrive roughly once a second and don't modify your draft; release before the 15-second recording limit. The default macOS input is used unless you set `PI_VOICE_AUDIO_DEVICE` to an AVFoundation audio device name or index before starting Pi. The extension won't override an existing custom Pi editor.
+
+## Privacy
+
+Only `/voice setup` needs a network connection. Audio stays in memory on your Mac; no audio files are written or sent anywhere. The final text is a normal Pi draft: if you submit it, Pi handles it like any other prompt. The model and WASM aren't bundled in the package.
