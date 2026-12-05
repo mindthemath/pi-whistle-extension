@@ -5,7 +5,7 @@ import { parentPort, workerData } from 'node:worker_threads';
 import { loadAssets } from './whistle.mjs';
 import { SAMPLE_RATE } from './recorder.mjs';
 
-const { dir, maxSeconds } = workerData;
+const { dir, maxSeconds, keywords = '' } = workerData;
 const maxBytes = maxSeconds * SAMPLE_RATE * 4;
 const [glue, wasmBinary, weights] = await loadAssets(dir);
 const filename = join(dir, 'needle.cjs');
@@ -24,6 +24,15 @@ const outSize = 1 << 20;
 const out = engine._malloc(outSize);
 if (!out) throw new Error('Whistle could not allocate an output buffer');
 
+// The pinned Needle C API accepts newline-separated UTF-8 keyword phrases.
+let keywordsPtr = 0;
+if (keywords) {
+  const bytes = new TextEncoder().encode(keywords + '\0');
+  keywordsPtr = engine._malloc(bytes.length);
+  if (!keywordsPtr) throw new Error('Whistle could not allocate vocabulary hints');
+  engine.HEAPU8.set(bytes, keywordsPtr);
+}
+
 const clean = (value) => typeof value === 'string'
   ? value.replace(/[\u0000-\u001f\u007f-\u009f\s]+/gu, ' ').trim()
   : '';
@@ -33,8 +42,8 @@ const FRAME = Math.round(0.02 * SAMPLE_RATE);
 function decode(ptr, samples, preview) {
   engine.HEAPU8[out] = 0;
   const rc = preview
-    ? engine._needle_stream_transcribe_process(ptr, samples, 0, 0, out, outSize)
-    : engine._needle_transcribe(ptr, samples, 0, 0, 0, out, outSize);
+    ? engine._needle_stream_transcribe_process(ptr, samples, 0, keywordsPtr, out, outSize)
+    : engine._needle_transcribe(ptr, samples, 0, keywordsPtr, 0, out, outSize);
   if (rc < 0) throw new Error('Whistle transcription failed');
   return JSON.parse(engine.UTF8ToString(out, outSize));
 }

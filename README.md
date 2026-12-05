@@ -42,6 +42,16 @@ Tentative words are dimmed. Preview updates arrive roughly once a second and don
 
 The default is 60 seconds. Run `/voice limit` to check the current value, or `/voice limit 120` to set it for the current extension session. Use a whole number from 1 to 300. The change applies to the next recording, even if voice mode is already enabled. To set the starting value for new sessions and reloads, set `PI_VOICE_MAX_SECONDS` before starting Pi (for example, `PI_VOICE_MAX_SECONDS=120 pi`).
 
+## Settings and vocabulary hints
+
+Run `/voice settings` for a compact Pi-native settings dialog:
+
+- **Recording limit:** 1–300 seconds, also available via `/voice limit`.
+- **Vocabulary hints:** one word or phrase per line (up to 100 phrases / 4 KB). Whistle uses real keyword biasing during both preview and final decoding, not text replacement. Use names and technical terms you expect to say; hints are preferences, not guarantees. Clear the field to remove them.
+- **Transcription context:** on by default. When a submitted interactive message still contains an inserted dictation clip, Pi receives a short system-prompt hint about speech recognition errors. Your draft and submitted text are unchanged. Typed-only messages get no hint; substantially rewriting or deleting the clip can prevent detection.
+
+Settings apply to the next recording and reset on `/reload` or restart (the limit starts from `PI_VOICE_MAX_SECONDS`, if set). Vocabulary is sent only to the local speech engine; the context hint is sent to your Pi model along with the normal conversation.
+
 ## Privacy
 
 Only `/voice setup` needs a network connection. Audio stays in memory on your Mac; no audio files are written or sent anywhere. The final text is a normal Pi draft: if you submit it, Pi handles it like any other prompt. The model and WASM aren't bundled in the package.

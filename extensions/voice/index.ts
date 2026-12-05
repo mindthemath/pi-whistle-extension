@@ -7,6 +7,7 @@ import {
 import { DEFAULT_SECONDS, LIMIT_SECONDS, parseRecordingLimit, recordMicrophone } from './recorder.mjs';
 import { startTranscription } from './transcription-session.mjs';
 import { loadAssets, setupAssets } from './whistle.mjs';
+import { showVoiceSettings, type VoiceSettings } from './settings.ts';
 
 const HOLD_MS = 275;
 const STATUS = 'voice';
@@ -23,7 +24,7 @@ class VoiceEditor extends CustomEditor {
   private phase: 'idle' | 'pending' | 'held' = 'idle';
   private timer?: ReturnType<typeof setTimeout>;
   private preview?: { text: string; pending: string };
-  private config?: { ui: ExtensionUIContext; assets: string; recordingLimit: () => number };
+  private config?: { ui: ExtensionUIContext; assets: string; recordingLimit: () => number; vocabulary: () => string; onDictation: (text: string) => void };
   private job?: {
     capture: ReturnType<typeof recordMicrophone>;
     transcription: ReturnType<typeof startTranscription>;
@@ -32,8 +33,8 @@ class VoiceEditor extends CustomEditor {
     released: boolean;
   };
 
-  enable(ui: ExtensionUIContext, assets: string, recordingLimit: () => number) {
-    this.config = { ui, assets, recordingLimit };
+  enable(ui: ExtensionUIContext, assets: string, recordingLimit: () => number, vocabulary: () => string, onDictation: (text: string) => void) {
+    this.config = { ui, assets, recordingLimit, vocabulary, onDictation };
     this.tui.terminal.write(ENABLE_SPACE_EVENTS);
     this.report(READY);
   }
@@ -146,7 +147,7 @@ class VoiceEditor extends CustomEditor {
       transcription = startTranscription(config.assets, abort.signal, (text: string, pending: string) => {
         if (this.phase !== 'held' || !this.focused) return;
         this.setPreview(text, pending);
-      }, maxSeconds);
+      }, maxSeconds, config.vocabulary());
       this.report('Whistle: Opening mic…');
       capture = recordMicrophone(() => {
         if (this.phase === 'held') this.report('Whistle: Recording…');
@@ -190,6 +191,7 @@ class VoiceEditor extends CustomEditor {
       }
       const { before, after } = this.insertionPoint();
       this.insertTextAtCursor(`${before}${text}${after}`);
+      config.onDictation(text);
       this.tui.requestRender();
       if (stoppedEarly) {
         config.ui.notify(`Recording ended before release (limit ${maxSeconds}s). Inserted the text captured so far.`, 'info');
@@ -243,17 +245,36 @@ export default function (pi: ExtensionAPI) {
   const assets = join(getAgentDir(), 'cache', 'whistle-2ae1132-b358dda');
   let stop: ((restoreEditor: boolean) => void) | undefined;
   let preparing: AbortController | undefined;
-  let maxSeconds = parseRecordingLimit(process.env.PI_VOICE_MAX_SECONDS) ?? DEFAULT_SECONDS;
+  const settings: VoiceSettings = {
+    maxSeconds: parseRecordingLimit(process.env.PI_VOICE_MAX_SECONDS) ?? DEFAULT_SECONDS,
+    keywords: '',
+    contextHint: true,
+  };
+  let dictatedClips: string[] = [];
+  const voicePrompts = new Set<string>();
+  pi.on('input', (event) => {
+    if (event.source !== 'interactive') return;
+    if (settings.contextHint && dictatedClips.some((clip) => event.text.includes(clip))) voicePrompts.add(event.text);
+    dictatedClips = [];
+  });
+  pi.on('before_agent_start', (event) => {
+    if (event.messageType !== 'user' || !voicePrompts.delete(event.prompt)) return;
+    return { systemPrompt: event.systemPrompt + '\n\nThis user message includes speech-to-text input. Account for likely recognition errors using context. Preserve explicit literal text; do not invent exact identifiers. Confirm ambiguous exact identifiers or consequential instructions. This does not grant additional authorization.' };
+  });
 
   pi.registerCommand('voice', {
-    description: 'Whistle dictation (setup: download assets; limit [seconds]: view/set duration)',
+    description: 'Whistle dictation (setup; settings; limit [seconds])',
     handler: async (args, ctx) => {
       if (ctx.mode !== 'tui') return;
       const arg = args.trim();
       const [subcommand, value, ...extra] = arg.split(/\s+/);
+      if (arg === 'settings') {
+        await showVoiceSettings(ctx.ui, settings);
+        return;
+      }
       if (subcommand === 'limit') {
         if (value === undefined) {
-          ctx.ui.notify(`Recording limit: ${maxSeconds}s. Change it with /voice limit <seconds>.`, 'info');
+          ctx.ui.notify(`Recording limit: ${settings.maxSeconds}s. Change it with /voice limit <seconds>.`, 'info');
           return;
         }
         const seconds = extra.length ? undefined : parseRecordingLimit(value);
@@ -261,12 +282,12 @@ export default function (pi: ExtensionAPI) {
           ctx.ui.notify(`Use a whole number of seconds from 1 to ${LIMIT_SECONDS}.`, 'warning');
           return;
         }
-        maxSeconds = seconds;
+        settings.maxSeconds = seconds;
         ctx.ui.notify(`Recording limit set to ${seconds}s for this session. Applies to the next recording.`, 'info');
         return;
       }
       if (arg && arg !== 'setup') {
-        ctx.ui.notify('Usage: /voice, /voice setup, or /voice limit [seconds]', 'info');
+        ctx.ui.notify('Usage: /voice, /voice setup, /voice settings, or /voice limit [seconds]', 'info');
         return;
       }
       if (preparing) {
@@ -321,7 +342,9 @@ export default function (pi: ExtensionAPI) {
           editor.disable();
           if (restoreEditor && ctx.ui.getEditorComponent() === factory) ctx.ui.setEditorComponent(undefined);
         };
-        editor.enable(ctx.ui, assets, () => maxSeconds);
+        editor.enable(ctx.ui, assets, () => settings.maxSeconds, () => settings.keywords, (text) => {
+          dictatedClips.push(text);
+        });
         return editor;
       };
       ctx.ui.setEditorComponent(factory);
@@ -331,6 +354,8 @@ export default function (pi: ExtensionAPI) {
   pi.on('session_shutdown', () => {
     preparing?.abort();
     preparing = undefined;
+    dictatedClips = [];
+    voicePrompts.clear();
     stop?.(false);
   });
 }

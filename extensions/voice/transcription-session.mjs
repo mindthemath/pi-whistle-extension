@@ -3,9 +3,9 @@ import { DEFAULT_SECONDS, SAMPLE_RATE } from './recorder.mjs';
 
 const PREVIEW_BYTES = SAMPLE_RATE * 4; // 1 s of mono float32 PCM, as in Whistle Bench.
 
-export function startTranscription(dir, signal, onPreview, maxSeconds = DEFAULT_SECONDS) {
+export function startTranscription(dir, signal, onPreview, maxSeconds = DEFAULT_SECONDS, keywords = '') {
   signal.throwIfAborted();
-  const worker = new Worker(new URL('./worker.mjs', import.meta.url), { workerData: { dir, maxSeconds } });
+  const worker = new Worker(new URL('./worker.mjs', import.meta.url), { workerData: { dir, maxSeconds, keywords } });
   let ended = false;
   let finalSent = false;
   let chunk = new Uint8Array(PREVIEW_BYTES);
