@@ -30,7 +30,11 @@ If you already have a project-local copy of this extension, load only one copy t
 2. Run `/voice` to enable voice mode. Hold Space, wait for **Recording…**, and speak. If macOS prompts for microphone permission, approve it and try holding again.
 3. Release Space to commit the transcript. Tap Space normally when typing. Press Escape to cancel. Run `/voice` again to turn it off.
 
-Tentative words are dimmed. Preview updates arrive roughly once a second and don't modify your draft; release before the 15-second recording limit. The default macOS input is used unless you set `PI_VOICE_AUDIO_DEVICE` to an AVFoundation audio device name or index before starting Pi. The extension won't override an existing custom Pi editor.
+Tentative words are dimmed. Preview updates arrive roughly once a second and don't modify your draft. If you reach the recording limit, Whistle stops recording and inserts the text captured so far. The default macOS input is used unless you set `PI_VOICE_AUDIO_DEVICE` to an AVFoundation audio device name or index before starting Pi. The extension won't override an existing custom Pi editor.
+
+## Recording limit
+
+The default is 60 seconds. Run `/voice limit` to check the current value, or `/voice limit 120` to set it for the current extension session. Use a whole number from 1 to 300. The change applies to the next recording, even if voice mode is already enabled. To set the starting value for new sessions and reloads, set `PI_VOICE_MAX_SECONDS` before starting Pi (for example, `PI_VOICE_MAX_SECONDS=120 pi`).
 
 ## Privacy
 

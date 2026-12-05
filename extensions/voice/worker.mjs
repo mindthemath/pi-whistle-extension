@@ -3,12 +3,15 @@ import { join } from 'node:path';
 import { compileFunction } from 'node:vm';
 import { parentPort, workerData } from 'node:worker_threads';
 import { loadAssets } from './whistle.mjs';
+import { SAMPLE_RATE } from './recorder.mjs';
 
-const [glue, wasmBinary, weights] = await loadAssets(workerData);
-const filename = join(workerData, 'needle.cjs');
+const { dir, maxSeconds } = workerData;
+const maxBytes = maxSeconds * SAMPLE_RATE * 4;
+const [glue, wasmBinary, weights] = await loadAssets(dir);
+const filename = join(dir, 'needle.cjs');
 const module = { exports: {} };
 compileFunction(glue.toString('utf8'), ['module', 'exports', 'require', '__filename', '__dirname'], { filename })(
-  module, module.exports, createRequire(filename), filename, workerData,
+  module, module.exports, createRequire(filename), filename, dir,
 );
 const engine = await module.exports({ wasmBinary });
 const modelPtr = engine._malloc(weights.length);
@@ -24,30 +27,62 @@ if (!out) throw new Error('Whistle could not allocate an output buffer');
 const clean = (value) => typeof value === 'string'
   ? value.replace(/[\u0000-\u001f\u007f-\u009f\s]+/gu, ' ').trim()
   : '';
+const WINDOW = 30 * SAMPLE_RATE;
+const FRAME = Math.round(0.02 * SAMPLE_RATE);
+
+function decode(ptr, samples, preview) {
+  engine.HEAPU8[out] = 0;
+  const rc = preview
+    ? engine._needle_stream_transcribe_process(ptr, samples, 0, 0, out, outSize)
+    : engine._needle_transcribe(ptr, samples, 0, 0, 0, out, outSize);
+  if (rc < 0) throw new Error('Whistle transcription failed');
+  return JSON.parse(engine.UTF8ToString(out, outSize));
+}
+
+function clipText(ptr, samples) {
+  const parts = [];
+  for (let start = 0; start < samples;) {
+    let end = Math.min(start + WINDOW, samples);
+    if (end < samples) {
+      // Like Whistle Bench, split long clips at the quietest 20 ms near the boundary.
+      const audio = new Float32Array(engine.HEAPU8.buffer, ptr, samples);
+      let quietest = Infinity;
+      const latestCut = Math.min(end - FRAME / 2, samples - SAMPLE_RATE / 2);
+      for (let i = end - 2 * SAMPLE_RATE; i + FRAME / 2 <= latestCut; i += FRAME / 2) {
+        let energy = 0;
+        for (let j = i; j < i + FRAME; j++) energy += audio[j] ** 2;
+        // Prefer the later cut on ties so a silent frame doesn't shorten the window by 2 s.
+        if (energy <= quietest) {
+          quietest = energy;
+          end = i + FRAME / 2;
+        }
+      }
+    }
+    const text = clean(decode(ptr + start * 4, end - start, false).text);
+    if (text) parts.push(text);
+    start = end;
+  }
+  return parts.join(' ');
+}
+
 let committed = '';
 let previewFailed = false;
 parentPort.on('message', ({ pcm, preview }) => {
   if (preview && previewFailed) return;
   let ptr = 0;
   try {
-    if (pcm.byteLength % 4 || pcm.byteLength > 15 * 16000 * 4) throw new Error('Invalid PCM length');
+    if (pcm.byteLength % 4 || pcm.byteLength > maxBytes) throw new Error('Invalid PCM length');
     ptr = engine._malloc(pcm.byteLength);
     if (!ptr) throw new Error('Whistle could not allocate an audio buffer');
     engine.HEAPU8.set(pcm, ptr);
-    engine.HEAPU8[out] = 0;
-    // The preview uses Whistle's streaming API, just like the bench. Decode the
-    // full clip on release so the inserted text uses all available context.
-    const rc = preview
-      ? engine._needle_stream_transcribe_process(ptr, pcm.byteLength / 4, 0, 0, out, outSize)
-      : engine._needle_transcribe(ptr, pcm.byteLength / 4, 0, 0, 0, out, outSize);
-    if (rc < 0) throw new Error('Whistle transcription failed');
-    const result = JSON.parse(engine.UTF8ToString(out, outSize));
-    const text = clean(result.text);
+    const samples = pcm.byteLength / 4;
     if (preview) {
+      const result = decode(ptr, samples, true);
+      const text = clean(result.text);
       if (text) committed = committed ? `${committed} ${text}` : text;
       parentPort.postMessage({ preview: true, text: committed, pending: clean(result.pending) });
     } else {
-      parentPort.postMessage({ text });
+      parentPort.postMessage({ text: clipText(ptr, samples) });
     }
   } catch (err) {
     if (preview) previewFailed = true; // A preview failure must not prevent clip decoding.

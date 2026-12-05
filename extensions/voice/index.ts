@@ -4,8 +4,8 @@ import {
   CURSOR_MARKER, isKeyRelease, isKeyRepeat, isKittyProtocolActive, matchesKey, renderFakeCursor,
   truncateToWidth, visibleWidth, wrapTextWithAnsi, type TuiMouseEvent,
 } from '@earendil-works/pi-tui';
-import { MAX_SECONDS, recordMicrophone } from './pcm-capture.mjs';
-import { startTranscription } from './live-transcription.mjs';
+import { DEFAULT_SECONDS, LIMIT_SECONDS, parseRecordingLimit, recordMicrophone } from './recorder.mjs';
+import { startTranscription } from './transcription-session.mjs';
 import { loadAssets, setupAssets } from './whistle.mjs';
 
 const HOLD_MS = 275;
@@ -23,7 +23,7 @@ class VoiceEditor extends CustomEditor {
   private phase: 'idle' | 'pending' | 'held' = 'idle';
   private timer?: ReturnType<typeof setTimeout>;
   private preview?: { text: string; pending: string };
-  private config?: { ui: ExtensionUIContext; assets: string };
+  private config?: { ui: ExtensionUIContext; assets: string; recordingLimit: () => number };
   private job?: {
     capture: ReturnType<typeof recordMicrophone>;
     transcription: ReturnType<typeof startTranscription>;
@@ -32,8 +32,8 @@ class VoiceEditor extends CustomEditor {
     released: boolean;
   };
 
-  enable(ui: ExtensionUIContext, assets: string) {
-    this.config = { ui, assets };
+  enable(ui: ExtensionUIContext, assets: string, recordingLimit: () => number) {
+    this.config = { ui, assets, recordingLimit };
     this.tui.terminal.write(ENABLE_SPACE_EVENTS);
     this.report(READY);
   }
@@ -138,6 +138,7 @@ class VoiceEditor extends CustomEditor {
     if (!this.focused || !config) return this.finishSpace(false);
     if (this.job) return this.finishSpace(false);
     this.phase = 'held';
+    const maxSeconds = config.recordingLimit();
     const abort = new AbortController();
     let transcription: ReturnType<typeof startTranscription>;
     let capture: ReturnType<typeof recordMicrophone>;
@@ -145,11 +146,11 @@ class VoiceEditor extends CustomEditor {
       transcription = startTranscription(config.assets, abort.signal, (text: string, pending: string) => {
         if (this.phase !== 'held' || !this.focused) return;
         this.setPreview(text, pending);
-      });
+      }, maxSeconds);
       this.report('Whistle: Opening mic…');
       capture = recordMicrophone(() => {
         if (this.phase === 'held') this.report('Whistle: Recording…');
-      }, transcription.feed);
+      }, transcription.feed, maxSeconds);
     } catch (err) {
       abort.abort();
       this.finishSpace(false);
@@ -163,16 +164,19 @@ class VoiceEditor extends CustomEditor {
       }
     }, 100);
     this.job = { capture, transcription, abort, focusWatch, released: false };
-    void this.complete(this.job, config);
+    void this.complete(this.job, config, maxSeconds);
   }
 
-  private async complete(job: NonNullable<VoiceEditor['job']>, config: NonNullable<VoiceEditor['config']>) {
+  private async complete(job: NonNullable<VoiceEditor['job']>, config: NonNullable<VoiceEditor['config']>, maxSeconds: number) {
     try {
       const pcm = await job.capture.done;
       if (this.job !== job || !this.focused) return;
-      if (!job.released) {
-        config.ui.notify(`Whistle stopped before release (maximum ${MAX_SECONDS}s). Hold Space to try again.`, 'warning');
-        return;
+      const stoppedEarly = !job.released;
+      if (stoppedEarly) {
+        // A capture limit or early EOF ends the hold, but does not cancel usable audio.
+        // Ignore the remaining Space repeats/key-up while we finish this clip.
+        this.phase = 'idle';
+        this.report('Whistle: Transcribing…');
       }
       if (!pcm) {
         config.ui.notify('No usable audio captured. Wait for Recording… before speaking.', 'info');
@@ -187,6 +191,9 @@ class VoiceEditor extends CustomEditor {
       const { before, after } = this.insertionPoint();
       this.insertTextAtCursor(`${before}${text}${after}`);
       this.tui.requestRender();
+      if (stoppedEarly) {
+        config.ui.notify(`Recording ended before release (limit ${maxSeconds}s). Inserted the text captured so far.`, 'info');
+      }
     } catch (err) {
       if (this.job === job) config.ui.notify(`Whistle: ${errorMessage(err)}`, 'error');
     } finally {
@@ -236,14 +243,30 @@ export default function (pi: ExtensionAPI) {
   const assets = join(getAgentDir(), 'cache', 'whistle-2ae1132-b358dda');
   let stop: ((restoreEditor: boolean) => void) | undefined;
   let preparing: AbortController | undefined;
+  let maxSeconds = parseRecordingLimit(process.env.PI_VOICE_MAX_SECONDS) ?? DEFAULT_SECONDS;
 
   pi.registerCommand('voice', {
-    description: 'Toggle local Whistle dictation (/voice setup to download assets)',
+    description: 'Whistle dictation (setup: download assets; limit [seconds]: view/set duration)',
     handler: async (args, ctx) => {
       if (ctx.mode !== 'tui') return;
       const arg = args.trim();
+      const [subcommand, value, ...extra] = arg.split(/\s+/);
+      if (subcommand === 'limit') {
+        if (value === undefined) {
+          ctx.ui.notify(`Recording limit: ${maxSeconds}s. Change it with /voice limit <seconds>.`, 'info');
+          return;
+        }
+        const seconds = extra.length ? undefined : parseRecordingLimit(value);
+        if (seconds === undefined) {
+          ctx.ui.notify(`Use a whole number of seconds from 1 to ${LIMIT_SECONDS}.`, 'warning');
+          return;
+        }
+        maxSeconds = seconds;
+        ctx.ui.notify(`Recording limit set to ${seconds}s for this session. Applies to the next recording.`, 'info');
+        return;
+      }
       if (arg && arg !== 'setup') {
-        ctx.ui.notify('Usage: /voice or /voice setup', 'info');
+        ctx.ui.notify('Usage: /voice, /voice setup, or /voice limit [seconds]', 'info');
         return;
       }
       if (preparing) {
@@ -298,7 +321,7 @@ export default function (pi: ExtensionAPI) {
           editor.disable();
           if (restoreEditor && ctx.ui.getEditorComponent() === factory) ctx.ui.setEditorComponent(undefined);
         };
-        editor.enable(ctx.ui, assets);
+        editor.enable(ctx.ui, assets, () => maxSeconds);
         return editor;
       };
       ctx.ui.setEditorComponent(factory);
