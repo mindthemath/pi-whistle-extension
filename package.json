@@ -1,8 +1,16 @@
 {
-  "name": "pi-voice-mode",
+  "name": "pi-whistle",
   "version": "0.1.0",
   "license": "MIT",
-  "description": "Local hold-to-talk dictation for Pi using Cactus Whistle",
+  "description": "Local hold-to-talk dictation for Pi, powered by Cactus Whistle",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mindthemath/pi-whistle-extension.git"
+  },
+  "homepage": "https://github.com/mindthemath/pi-whistle-extension#readme",
+  "bugs": {
+    "url": "https://github.com/mindthemath/pi-whistle-extension/issues"
+  },
   "type": "module",
   "keywords": ["pi-package", "dictation", "speech-to-text", "whistle"],
   "engines": { "node": ">=22.19.0" },

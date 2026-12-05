@@ -1,4 +1,4 @@
-# Pi Voice Mode
+# Pi Whistle
 
 Hold **Space** to dictate into [Pi](https://pi.dev). [Cactus Whistle](https://huggingface.co/Cactus-Compute/whistle) runs locally through [Needle](https://huggingface.co/Cactus-Compute/needle3). Words appear in the prompt as you speak; releasing Space inserts the final text as one undoable edit. It never auto-submits.
 
@@ -10,6 +10,12 @@ Hold **Space** to dictate into [Pi](https://pi.dev). [Cactus Whistle](https://hu
 
 ## Try or install
 
+Install from GitHub:
+
+```sh
+pi install git:github.com/mindthemath/pi-whistle-extension
+```
+
 From this checkout, try it without changing Pi's settings:
 
 ```sh
@@ -19,7 +25,7 @@ pi -e ./extensions/voice/index.ts
 Or install the local checkout from any directory using its absolute path:
 
 ```sh
-pi install /absolute/path/to/pi-voice-mode
+pi install /absolute/path/to/pi-whistle-extension
 ```
 
 If you already have a project-local copy of this extension, load only one copy to avoid duplicate `/voice` registrations.
