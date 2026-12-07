@@ -44,7 +44,9 @@ class VoiceEditor extends CustomEditor {
     this.cancelJob();
     this.report(undefined);
     this.config = undefined;
-    this.tui.terminal.write(DISABLE_SPACE_EVENTS);
+    // On normal quit Pi pops Kitty mode before emitting session_shutdown.
+    // Only restore Pi's flags while its keyboard mode is still active.
+    if (isKittyProtocolActive()) this.tui.terminal.write(DISABLE_SPACE_EVENTS);
   }
 
   private report(text: string | undefined) {

@@ -4,13 +4,19 @@ Hold **Space** to dictate into [Pi](https://pi.dev). [Cactus Whistle](https://hu
 
 ## Requirements
 
-- macOS, Node.js 22.19+, and Pi 1.3.0 (the version tested).
-- FFmpeg on `PATH` with AVFoundation input (`brew install ffmpeg` if needed).
+- macOS, Node.js 22.19+, and Pi (tested with 1.3.0 and 1.8.0).
+- FFmpeg on `PATH` with AVFoundation input. **FFmpeg 9.1 is known to work on macOS.** FFmpeg 7.1.1 dropped microphone audio in testing, leading to missing previews and incorrect transcripts. Check with `ffmpeg -version`; if you installed it with Homebrew, update with `brew upgrade ffmpeg` (or `brew install ffmpeg` if it isn't installed).
 - A terminal that forwards Kitty keyboard press and release events for printable keys. Tested with Ghostty through Herdr.
 
 ## Try or install
 
-Install from GitHub:
+Install from npm:
+
+```sh
+pi install npm:pi-whistle
+```
+
+Or install from GitHub:
 
 ```sh
 pi install git:github.com/mindthemath/pi-whistle-extension
@@ -28,7 +34,7 @@ Or install the local checkout from any directory using its absolute path:
 pi install /absolute/path/to/pi-whistle-extension
 ```
 
-If you already have a project-local copy of this extension, load only one copy to avoid duplicate `/voice` registrations.
+If you already have a project-local copy of this extension, load only one copy to avoid duplicate `/voice` registrations. To test just Whistle from this checkout without loading your other extensions, run `pi -ne -e ./extensions/voice/index.ts`.
 
 ## Use
 

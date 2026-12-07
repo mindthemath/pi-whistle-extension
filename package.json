@@ -1,6 +1,6 @@
 {
   "name": "pi-whistle",
-  "version": "0.1.0",
+  "version": "0.0.1",
   "license": "MIT",
   "description": "Local hold-to-talk dictation for Pi, powered by Cactus Whistle",
   "repository": {
